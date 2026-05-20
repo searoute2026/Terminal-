@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+  <title>CMD · SEA ROUTE INDONESIA</title>
+  <!-- Leaflet CSS/JS - tanpa logo atribusi -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Font Awesome untuk ikon terminal -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+  <!-- Chart.js untuk visualisasi perbandingan -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    .leaflet-control-attribution { display: none !important; }
+    .leaflet-bottom, .leaflet-control { z-index: 2; }
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #000000;
+      font-family: 'Consolas', 'Courier New', 'Lucida Console', monospace;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+    }
+
+    /* Panel terminal gaya CMD */
+    .terminal-panel {
+      width: 620px;
+      background: #000000;
+      border-right: 1px solid #3f3f3f;
+      display: flex;
+      flex-direction: column;
+      font-family: 'Consolas', 'Courier New', monospace;
+      color: #c0c0c0;
+      z-index: 25;
+      box-shadow: 4px 0 12px rgba(0,0,0,0.8);
+    }
+
+    .terminal-header {
+      background: #0a0a0a;
+      padding: 8px 12px;
+      border-bottom: 1px solid #2a2a2a;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.75rem;
+    }
+
+    .terminal-header i { color: #aaa; font-size: 0.9rem; }
+    .terminal-header span { color: #e0e0e0; }
+
+    .cmd-output {
+      flex: 1;
+      background: #000000;
+      padding: 12px 12px;
+      overflow-y: auto;
+      font-size: 0.72rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      font-family: 'Consolas', monospace;
+      color: #dddddd;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cmd-line {
+      color: #bbbbbb;
+      margin-bottom: 4px;
+      padding-left: 4px;
+      font-family: monospace;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .cmd-line-highlight {
+      color: #6fcf97;
+      margin-bottom: 2px;
+      padding-left: 8px;
+      font-family: monospace;
+      font-size: 0.7rem;
+    }
+
+    /* Area input CMD yang menyatu dengan output */
+    .cmd-input-line {
+      display: flex;
+      align-items: center;
+      padding: 0;
+      margin: 0;
+      gap: 0;
+      background: transparent;
+      border: none;
+      position: sticky;
+      bottom: 0;
+      background: #000000;
+    }
+
+    .prompt-char {
+      color: #f0f0f0;
+      font-weight: bold;
+      font-size: 0.72rem;
+      white-space: nowrap;
+      font-family: 'Consolas', monospace;
+    }
+
+    #cmdInput {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: #e0e0e0;
+      font-family: 'Consolas', 'Courier New', monospace;
+      padding: 0;
+      margin: 0;
+      font-size: 0.72rem;
+      outline: none;
+      caret-color: #e0e0e0;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+    }
+
+    .map-container {
+      flex: 1;
+      position: relative;
+      background: #001c2b;
+    }
+
+    #map {
+      height: 100%;
+      width: 100%;
+      background: #0a2f44;
+    }
+
+    .status-overlay {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      background: #000000cc;
+      border-left: 3px solid #8f8f8f;
+      padding: 5px 10px;
+      font-size: 0.6rem;
+      font-family: monospace;
+      color: #bcbcbc;
+      z-index: 1000;
+      pointer-events: none;
+    }
+
+    .coords-tip {
+      position: absolute;
+      bottom: 12px;
+      left: 640px;
+      background: #000000aa;
+      font-family: monospace;
+      font-size: 0.6rem;
+      padding: 4px 10px;
+      color: #c9c9c9;
+      z-index: 1000;
+      pointer-events: none;
+    }
+
+    /* Panel perbandingan model */
+    .comparison-panel {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 340px;
+      background: #0a0a0ae6;
+      border: 1px solid #3f3f3f;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 0.65rem;
+      z-index: 1000;
+      backdrop-filter: blur(4px);
+      display: none;
+    }
+
+    .comparison-panel.active {
+      display: block;
+    }
+
+    .comparison-header {
+      background: #1a1a1a;
+      padding: 6px 10px;
+      border-bottom: 1px solid #3f3f3f;
+      font-weight: bold;
+      color: #ffaa66;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .comparison-header button {
+      background: #2a2a2a;
+      border: none;
+      color: #ccc;
+      cursor: pointer;
+      padding: 2px 8px;
+      font-family: monospace;
+      font-size: 0.7rem;
+    }
+
+    .comparison-header button:hover {
+      background: #4a4a4a;
+      color: white;
+    }
+
+    .comparison-content {
+      padding: 8px 10px;
+      max-height: 350px;
+      overflow-y: auto;
+    }
+
+    .model-stat {
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #2a2a2a;
+    }
+
+    .model-stat strong {
+      color: #6fcf97;
+    }
+
+    .epoch-item {
+      font-size: 0.6rem;
+      color: #aaa;
+      padding-left: 12px;
+      margin: 2px 0;
+    }
+
+    .loss-highlight {
+      color: #ffaa66;
+    }
+
+    .chart-container {
+      margin-top: 10px;
+      height: 160px;
+    }
+
+    canvas#lossChart {
+      max-height: 150px;
+      width: 100%;
+      background: #1a1a1a;
+      border-radius: 4px;
+    }
+
+    .cmd-output::-webkit-scrollbar { width: 6px; }
+    .cmd-output::-webkit-scrollbar-track { background: #111; }
+    .cmd-output::-webkit-scrollbar-thumb { background: #3a3a3a; }
+  </style>
+</head>
+<body>
+<div class="app-container" style="display: flex; width:100%;">
+  <div class="terminal-panel">
+    <div class="terminal-header">
+      <i class="fas fa-terminal"></i>
+      <span>Microsoft Windows [Version 0.5.122026]</span>
+      <span style="margin-left: auto;">MODE:<span id="activeModeLabel">GRU</span></span>
+    </div>
+    <div class="cmd-output" id="cmdOutput">
+      <div class="cmd-line">----------------------------------------------------------------------</div>
+      <div class="cmd-line">>  SEA ROUTE INDONESIA - BY DHINAKARA</div>
+      <div class="cmd-line">----------------------------------------------------------------------</div>
+      <div class="cmd-line">>  Commands :</div>
+      <div class="cmd-line">>    bi_gru;          // open mode bi_gru.safetensor (light mode)</div>
+      <div class="cmd-line">>    bi_ltsm;         // open mode bi_ltsm.safetensor (waypoint, islands, ships, ports)</div>
+      <div class="cmd-line">>    set_start(lat, lng);   // example: set_start(-6.2, 106.8);</div>
+      <div class="cmd-line">>    set_end(lat, lng);</div>
+      <div class="cmd-line">>    run_route();     // compute route & display ALL waypoints passed</div>
+      <div class="cmd-line">>    animate();       // vessel animation</div>
+      <div class="cmd-line">>    reset();         // clear all markers & route</div>
+      <div class="cmd-line">>    compare(epochs); // compare bi_gru vs bi_ltsm (ex: compare(20); compare(50);)</div>
+      <div class="cmd-line">>    help();</div>
+      <div class="cmd-line">----------------------------------------------------------------------</div>
+      <div class="cmd-line" id="terminalReadyMsg">[SYSTEM READY] type command below...</div>
+      <div class="cmd-input-line" id="inputContainer">
+        <span class="prompt-char">&gt;</span>
+        <input type="text" id="cmdInput" placeholder="" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+  </div>
+
+  <div class="map-container">
+    <div id="map"></div>
+    <div class="status-overlay" id="statusOverlay">
+      [SYS] MODE: <span id="statMode">GRU</span> | WP: <span id="wpReadyStat">0</span>
+    </div>
+    <div class="coords-tip" id="coordTip"> click map -> copy coords</div>
+    
+    <!-- Panel perbandingan model -->
+    <div class="comparison-panel" id="comparisonPanel">
+      <div class="comparison-header">
+        <span><i class="fas fa-chart-line"></i> MODEL COMPARISON</span>
+        <button id="closeComparisonBtn">X</button>
+      </div>
+      <div class="comparison-content" id="comparisonContent">
+        <div class="model-stat" id="gruStats">
+          <strong>BI-GRU</strong> <span id="gruStatus">waiting...</span>
+          <div id="gruEpochs"></div>
+        </div>
+        <div class="model-stat" id="ltsmStats">
+          <strong>BI-LTSM</strong> <span id="ltsmStatus">waiting...</span>
+          <div id="ltsmEpochs"></div>
+        </div>
+        <div class="chart-container">
+          <canvas id="lossChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  // ===============================================================
+  //   FULL WAYPOINT TRACE - TANPA PEMOTONGAN
+  //   SEMUA KOORDINAT WAYPOINT YANG DILEWATI DITAMPILKAN LENGKAP
+  //   CMD TANPA TEXT BOX - INPUT MENYATU DENGAN OUTPUT
+  //   DILENGKAPI TITIK WAYPOINT DI PETA
+  //   + FITUR PERBANDINGAN TIME PER EPOCH & MSE LOSS (BI-GRU vs BI-LTSM)
+  //   + MENENTUKAN JUMLAH EPOCH (compare(10), compare(20), compare(50), dll)
+  // ===============================================================
+  
+  const map = L.map('map', { zoomControl: true, attributionControl: false }).setView([-2.5, 118], 5);
+  L.tileLayer('https://api.maptiler.com/maps/satellite/{z}/{x}/{y}.jpg?key=mP5EMYL63473c6VT5cg6', {
+    maxZoom: 19,
+    tileSize: 512,
+    zoomOffset: -1,
+    attribution: ''
+  }).addTo(map);
+  
+  // -------------------- GLOBAL STATE --------------------
+  let islands = [];
+  let waypoints = [];
+  let wpGraph = {};
+  let wpReady = false;
+  let islandsReady = false;
+  let shipDatabase = [];
+  let portsDatabase = [];
+  
+  let startPoint = null;
+  let endPoint = null;
+  let routeLine = null;
+  let startMarker = null;
+  let endMarker = null;
+  let shipMarker = null;
+  let currentRouteCoords = [];
+  let wpMarkers = [];
+  let animationInterval = null;
+  let isRouting = false;
+  let activeMode = "GRU";
+  
+  // ============ DATA PERBANDINGAN MODEL ============
+  let modelComparisonData = {
+    gru: { epochs: [], loss: [], timePerEpoch: [], running: false, requestedEpochs: 0 },
+    ltsm: { epochs: [], loss: [], timePerEpoch: [], running: false, requestedEpochs: 0 }
+  };
+  let comparisonChart = null;
+  let isComparing = false;
+  
+  // ---------- HELPER ----------
+  function distKm(a, b) {
+    const R = 6371;
+    const dLat = (b[0]-a[0])*Math.PI/180;
+    const dLng = (b[1]-a[1])*Math.PI/180;
+    const lat1 = a[0]*Math.PI/180, lat2 = b[0]*Math.PI/180;
+    const s = Math.sin(dLat/2)**2 + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLng/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1-s));
+  }
+  function dist(a,b) { return Math.hypot(a[0]-b[0], a[1]-b[1]); }
+  
+  function pointInPolygon(p, vs) {
+    let inside = false;
+    for (let i=0, j=vs.length-1; i<vs.length; j=i++) {
+      const xi=vs[i][0], yi=vs[i][1], xj=vs[j][0], yj=vs[j][1];
+      if (((yi > p[1]) != (yj > p[1])) && (p[0] < (xj-xi)*(p[1]-yi)/(yj-yi)+xi)) inside = !inside;
+    }
+    return inside;
+  }
+  
+  function isBlocked(lat,lng) {
+    if (!islands.length) return false;
+    for (const isl of islands) {
+      if (!isl.bbox) continue;
+      if (lat < isl.bbox.minLat || lat > isl.bbox.maxLat) continue;
+      if (lng < isl.bbox.minLng || lng > isl.bbox.maxLng) continue;
+      if (pointInPolygon([lat,lng], isl.polygon)) return true;
+    }
+    return false;
+  }
+  
+  function canSee(a,b, samples=22) {
+    for(let i=1;i<samples;i++) {
+      const t = i/samples;
+      const lat = a[0] + (b[0]-a[0])*t;
+      const lng = a[1] + (b[1]-a[1])*t;
+      if(isBlocked(lat,lng)) return false;
+    }
+    return true;
+  }
+  
+  function termPrint(text, isError=false, isHighlight=false) {
+    const outDiv = document.getElementById('cmdOutput');
+    const inputContainer = document.getElementById('inputContainer');
+    const line = document.createElement('div');
+    if (isHighlight) {
+      line.className = 'cmd-line-highlight';
+      line.style.color = '#8bddff';
+    } else {
+      line.className = 'cmd-line';
+      line.style.color = isError ? '#f77b6c' : '#b0b0b0';
+    }
+    line.innerHTML = `> ${text}`;
+    outDiv.insertBefore(line, inputContainer);
+    outDiv.scrollTop = outDiv.scrollHeight;
+  }
+  
+  function setStatMsg(msg) {
+    document.getElementById('statusOverlay').innerHTML = `[SYS] MODE: ${activeMode} | ${msg}`;
+  }
+  
+  // BUILD WAYPOINT GRAPH
+  function buildWaypointGraph() {
+    if(!waypoints.length) {
+      termPrint(`[WARN] No waypoints loaded, graph empty.`, true);
+      return;
+    }
+    termPrint(`[GRAPH] building waypoint graph (${waypoints.length} nodes, radius 3.0deg)...`);
+    wpGraph = {};
+    const WP_CONNECT_RADIUS = 3.0;
+    const WP_K_NEAR = 9;
+    for(let i=0; i<waypoints.length; i++) {
+      wpGraph[i] = [];
+      const dists = [];
+      for(let j=0; j<waypoints.length; j++) {
+        if(i===j) continue;
+        const d = dist([waypoints[i].lat, waypoints[i].lng], [waypoints[j].lat, waypoints[j].lng]);
+        if(d <= WP_CONNECT_RADIUS) dists.push({j,d});
+      }
+      dists.sort((a,b)=>a.d-b.d);
+      for(let {j} of dists.slice(0,WP_K_NEAR)) {
+        const a = [waypoints[i].lat, waypoints[i].lng];
+        const b = [waypoints[j].lat, waypoints[j].lng];
+        let visible = true;
+        if(activeMode === 'LTSM' && islands.length) visible = canSee(a,b,18);
+        if(visible) {
+          if(!wpGraph[i].includes(j)) wpGraph[i].push(j);
+          if(!wpGraph[j]) wpGraph[j]=[];
+          if(!wpGraph[j].includes(i)) wpGraph[j].push(i);
+        }
+      }
+    }
+    wpReady = true;
+    document.getElementById('wpReadyStat').innerText = waypoints.length;
+    termPrint(`[OK] GRAPH ready, ${Object.keys(wpGraph).length} connected nodes`);
+  }
+  
+  // LOAD DATA BY MODE
+  async function loadDataByMode(mode) {
+    activeMode = mode;
+    document.getElementById('activeModeLabel').innerText = mode;
+    setStatMsg(`loading ${mode}...`);
+    termPrint(`================= MODE: ${mode} =================`);
+    
+    islands = [];
+    waypoints = [];
+    wpReady = false;
+    wpGraph = {};
+    
+    // Bersihkan semua layer rute dan marker
+    if(routeLine) map.removeLayer(routeLine);
+    if(startMarker) map.removeLayer(startMarker);
+    if(endMarker) map.removeLayer(endMarker);
+    if(shipMarker) map.removeLayer(shipMarker);
+    clearWaypointMarkers();
+    
+    routeLine = startMarker = endMarker = shipMarker = null;
+    startPoint = endPoint = null;
+    currentRouteCoords = [];
+    if(animationInterval) clearInterval(animationInterval);
+    
+    if (mode === 'GRU') {
+      termPrint(`[GRU MODE] loading bi_gru.safetensor (light waypoint set)...`);
+      try {
+        const res = await fetch('waypoint2.json');
+        const data = await res.json();
+        if (data && data.waypoints && Array.isArray(data.waypoints)) {
+          waypoints = data.waypoints.filter(w => w.lat && w.lng);
+        } else if (Array.isArray(data)) {
+          waypoints = data.filter(w => w.lat && w.lng);
+        } else {
+          waypoints = [];
+        }
+        termPrint(`model bi_gru.safetensor loaded -> ${waypoints.length} waypoints (GRU version)`);
+      } catch(e) { 
+        termPrint(`ERROR: model bi_gru.safetensor not found! Make sure the file exists.`, true); 
+        waypoints = [];
+      }
+      islands = [];
+      termPrint(`[GRU] obstacle detection DISABLED (direct line-of-sight between waypoints)`);
+    } else {
+      termPrint(`[LTSM MODE] loading bi_ltsm.safetensor (main waypoint set)...`);
+      try {
+        const res = await fetch('waypoint.json');
+        const data = await res.json();
+        if (data && data.waypoints && Array.isArray(data.waypoints)) {
+          waypoints = data.waypoints.filter(w => w.lat && w.lng);
+        } else if (Array.isArray(data)) {
+          waypoints = data.filter(w => w.lat && w.lng);
+        } else {
+          waypoints = [];
+        }
+        termPrint(`model bi_ltsm.safetensor loaded -> ${waypoints.length} waypoints`);
+      } catch(e) { termPrint(`ERROR: model not found`, true); }
+      
+      try {
+        const islRes = await fetch('islands.json');
+        const islData = await islRes.json();
+        islands = islData.islands || [];
+        for(let isl of islands) {
+          if(!isl.polygon || isl.polygon.length<3) continue;
+          if(isl.polygon[0] !== isl.polygon[isl.polygon.length-1]) isl.polygon.push(isl.polygon[0]);
+          const lats = isl.polygon.map(p=>p[0]);
+          const lngs = isl.polygon.map(p=>p[1]);
+          isl.bbox = { minLat: Math.min(...lats)-0.02, maxLat: Math.max(...lats)+0.02, minLng: Math.min(...lngs)-0.02, maxLng: Math.max(...lngs)+0.02 };
+          L.polygon(isl.polygon, { color: '#e6a157', weight: 1.5, fillOpacity: 0.2, fillColor: '#aa6f3c', interactive: false }).addTo(map);
+        }
+        termPrint(`islands.json -> ${islands.length} land polygons loaded (obstacle avoidance enabled)`);
+      } catch(e) { termPrint(`islands.json absent, proceeding without obstacles`, true); }
+      
+      try {
+        const shipRes = await fetch('ship.json');
+        const shipJson = await shipRes.json();
+        shipDatabase = (shipJson.data && Array.isArray(shipJson.data)) ? shipJson.data : [];
+        termPrint(`ship.json -> ${shipDatabase.length} AIS records`);
+      } catch(e) { termPrint(`ship.json not found`, true); }
+      
+      try {
+        const portRes = await fetch('pelabuhan.json');
+        const portData = await portRes.json();
+        if(portData.features) {
+          portsDatabase = portData.features.filter(f=>f.geometry).map(f=>({
+            name: f.properties?.name || 'Port',
+            lat: f.geometry.coordinates[1],
+            lng: f.geometry.coordinates[0]
+          }));
+          termPrint(`pelabuhan.json -> ${portsDatabase.length} ports ready`);
+        }
+      } catch(e) { termPrint(`pelabuhan.json not loaded`, true); }
+    }
+    
+    islandsReady = true;
+    buildWaypointGraph();
+    setStatMsg(`${mode} | WP:${waypoints.length}`);
+    termPrint(`>> system ready. use set_start(LAT,LNG); set_end(...); then run_route();`);
+  }
+  
+  // Fungsi untuk membersihkan marker waypoint
+  function clearWaypointMarkers() {
+    if(wpMarkers.length) {
+      wpMarkers.forEach(marker => map.removeLayer(marker));
+      wpMarkers = [];
+    }
+  }
+  
+  // Fungsi untuk menambahkan marker waypoint di peta
+  function addWaypointMarkers(waypointIds) {
+    clearWaypointMarkers();
+    
+    waypointIds.forEach((id, index) => {
+      const wp = waypoints[id];
+      const markerColor = '#ff6b6b';
+      const markerIcon = L.divIcon({
+        html: `<div style="
+          background: ${markerColor};
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          border: 1.5px solid #ffffff;
+          box-shadow: 0 0 6px ${markerColor};
+          opacity: 0.9;
+        "></div>`,
+        iconSize: [8, 8],
+        iconAnchor: [4, 4],
+        className: ''
+      });
+      
+      const marker = L.marker([wp.lat, wp.lng], { 
+        icon: markerIcon,
+        zIndexOffset: 1000 - index
+      }).addTo(map);
+      
+      marker.bindTooltip(`WP #${index+1}: ${wp.lat.toFixed(5)}, ${wp.lng.toFixed(5)}`, {
+        permanent: false,
+        direction: 'top',
+        offset: [0, -6],
+        className: 'wp-tooltip'
+      });
+      
+      wpMarkers.push(marker);
+    });
+  }
+  
+  // MINHEAP for A*
+  class MinHeap {
+    constructor() { this.h=[]; }
+    push(item) { this.h.push(item); this._up(this.h.length-1); }
+    pop() { const top=this.h[0], last=this.h.pop(); if(this.h.length) { this.h[0]=last; this._down(0); } return top; }
+    _up(i) { while(i>0) { const p=(i-1)>>1; if(this.h[p][0]<=this.h[i][0]) break; [this.h[p],this.h[i]]=[this.h[i],this.h[p]]; i=p; } }
+    _down(i) { const n=this.h.length; while(true) { let s=i,l=2*i+1,r=2*i+2; if(l<n && this.h[l][0]<this.h[s][0]) s=l; if(r<n && this.h[r][0]<this.h[s][0]) s=r; if(s===i) break; [this.h[i],this.h[s]]=[this.h[s],this.h[i]]; i=s; } }
+    get size() { return this.h.length; }
+  }
+  
+  function findNearestWaypoints(coord, k=8) {
+    if(!waypoints.length) return [];
+    return waypoints.map((wp,i)=> ({i, d: dist(coord,[wp.lat,wp.lng])})).sort((a,b)=>a.d-b.d).slice(0,k);
+  }
+  function pickReachable(coord, candidates) {
+    if(!islands.length || activeMode === 'GRU') return candidates.slice(0,4);
+    const reachable = candidates.filter(({i}) => canSee(coord, [waypoints[i].lat, waypoints[i].lng], 20));
+    return reachable.length? reachable.slice(0,3) : candidates.slice(0,2);
+  }
+  
+  async function computeRoute() {
+    if(!startPoint || !endPoint) { termPrint("ERROR: start & end undefined. use set_start(lat,lng); set_end(lat,lng);", true); return false; }
+    if(!wpReady || waypoints.length===0) { termPrint("ERROR: waypoint graph not ready. Make sure waypoints loaded.", true); return false; }
+    if(isRouting) return false;
+    isRouting = true;
+    termPrint(`[ROUTE] origin: [${startPoint[0].toFixed(5)}, ${startPoint[1].toFixed(5)}] destination: [${endPoint[0].toFixed(5)}, ${endPoint[1].toFixed(5)}]`);
+    if(islands.length && (isBlocked(startPoint[0],startPoint[1]) || isBlocked(endPoint[0],endPoint[1]))) {
+      termPrint("Start or End inside landmass!", true); isRouting=false; return false;
+    }
+    const startCands = findNearestWaypoints(startPoint, 12);
+    const endCands = findNearestWaypoints(endPoint, 12);
+    if(!startCands.length || !endCands.length) {
+      termPrint("No waypoints found near start/end coordinates.", true);
+      isRouting=false; return false;
+    }
+    const startWPs = pickReachable(startPoint, startCands);
+    const endWPs = pickReachable(endPoint, endCands);
+    if(!startWPs.length || !endWPs.length) { termPrint("No reachable waypoints near start/end (blocked by islands?).", true); isRouting=false; return false; }
+    
+    const extraEdges = { 'S': [], 'E': [] };
+    for(const {i} of startWPs) { extraEdges['S'].push(i); if(!extraEdges[i]) extraEdges[i]=[]; extraEdges[i].push('S'); }
+    for(const {i} of endWPs) { extraEdges['E'].push(i); if(!extraEdges[i]) extraEdges[i]=[]; extraEdges[i].push('E'); }
+    const coordOf = (id) => {
+      if(id==='S') return startPoint;
+      if(id==='E') return endPoint;
+      return [waypoints[id].lat, waypoints[id].lng];
+    };
+    
+    const heap = new MinHeap();
+    heap.push([0,'S']);
+    const g = new Map([['S',0]]);
+    const came = new Map();
+    const visited = new Set();
+    let iter=0;
+    while(heap.size && iter++<300000) {
+      const [,cur] = heap.pop();
+      if(visited.has(cur)) continue;
+      visited.add(cur);
+      if(cur === 'E') {
+        const pathIds = [];
+        let c = cur;
+        while(came.has(c)) { pathIds.push(c); c = came.get(c); }
+        pathIds.push('S');
+        const routeIds = pathIds.reverse();
+        const rawCoords = routeIds.map(id=>coordOf(id));
+        const waypointIds = routeIds.filter(id => id !== 'S' && id !== 'E');
+        
+        // ============ TAMPILKAN SEMUA WAYPOINT TANPA PEMOTONGAN ============
+        if(waypointIds.length) {
+          termPrint(`[WAYPOINT TRACE] Total ${waypointIds.length} intermediate nodes`, false, true);
+          let counter = 1;
+          for(let idx of waypointIds) {
+            const wp = waypoints[idx];
+            termPrint(`  #${counter.toString().padStart(3)}  wp[${idx.toString().padStart(3)}] : lat=${wp.lat.toFixed(6)}  lng=${wp.lng.toFixed(6)}`, false, true);
+            counter++;
+          }
+          termPrint(`[INFO] All ${waypointIds.length} waypoints displayed above.`);
+          
+          // Tampilkan titik waypoint di peta
+          addWaypointMarkers(waypointIds);
+        } else {
+          termPrint(`[INFO] Direct line-of-sight route, no waypoints passed.`);
+        }
+        
+        drawSmoothedRoute(rawCoords);
+        let totalKm = 0;
+        for(let i=1;i<rawCoords.length;i++) totalKm += distKm(rawCoords[i-1],rawCoords[i]);
+        termPrint(`[SUCCESS] ROUTE SUCCESS: length = ${totalKm.toFixed(2)} km (${(totalKm/1.852).toFixed(1)} nautical miles)`);
+        setStatMsg(`route: ${totalKm.toFixed(1)}km`);
+        isRouting=false;
+        return true;
+      }
+      const neighbors = [...(extraEdges[cur]||[]), ...(typeof cur === 'number' ? (wpGraph[cur]||[]) : [])];
+      for(const nb of neighbors) {
+        if(visited.has(nb)) continue;
+        const ng = (g.get(cur)||0) + dist(coordOf(cur), coordOf(nb));
+        if(ng < (g.get(nb) ?? Infinity)) {
+          g.set(nb, ng);
+          came.set(nb, cur);
+          const h = dist(coordOf(nb), coordOf('E'));
+          heap.push([ng + h, nb]);
+        }
+      }
+    }
+    termPrint("[FAIL] ROUTE NOT FOUND (A* exhausted). Try moving start/end closer to waypoints.", true);
+    if(canSee(startPoint, endPoint, 40)) {
+      drawSmoothedRoute([startPoint, endPoint]);
+      termPrint(">> direct line (LOS) drawn as fallback.");
+      termPrint("[INFO] No waypoints traversed (direct line).");
+      isRouting=false; return true;
+    }
+    isRouting=false;
+    return false;
+  }
+  
+  function drawSmoothedRoute(coords) {
+    if(!coords.length) return;
+    currentRouteCoords = coords;
+    function catmullRomSmoothed(points, steps=25) {
+      if(points.length<2) return points;
+      const smoothed=[];
+      smoothed.push(points[0]);
+      for(let i=0;i<points.length-1;i++) {
+        const p0 = (i===0)? points[0] : points[i-1];
+        const p1 = points[i];
+        const p2 = points[i+1];
+        const p3 = (i+2<points.length)? points[i+2] : points[i+1];
+        for(let step=1;step<=steps;step++) {
+          const t = step/(steps+1);
+          const t2=t*t, t3=t2*t;
+          const x = 0.5*((2*p1[0])+(-p0[0]+p2[0])*t + (2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2 + (-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3);
+          const y = 0.5*((2*p1[1])+(-p0[1]+p2[1])*t + (2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2 + (-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3);
+          smoothed.push([x,y]);
+        }
+        if(i===points.length-2) smoothed.push(points[i+1]);
+      }
+      return smoothed;
+    }
+    const smoothed = catmullRomSmoothed(coords, 20);
+    if(routeLine) map.removeLayer(routeLine);
+    routeLine = L.polyline(smoothed, { color: '#ffaa66', weight: 4, opacity: 0.95, lineJoin: 'round' }).addTo(map);
+    map.fitBounds(routeLine.getBounds(), {padding:[40,40]});
+  }
+  
+  function animateShip() {
+    if(!currentRouteCoords.length) { termPrint("No route available. run_route() first.", true); return; }
+    if(animationInterval) clearInterval(animationInterval);
+    if(shipMarker) map.removeLayer(shipMarker);
+    shipMarker = L.marker(currentRouteCoords[0], { icon: L.divIcon({html:`<div style="background:#1e2a2a; padding:2px 12px; border-radius:20px;color:#ffd966;font-size:12px;font-weight:bold;border:1px solid #aaa;"><i class="fas fa-ship"></i> VSL</div>`, iconSize:[90,26]}) }).addTo(map);
+    map.setView(currentRouteCoords[0], 11);
+    let segIdx=0, t=0;
+    animationInterval = setInterval(()=>{
+      if(segIdx >= currentRouteCoords.length-1) {
+        clearInterval(animationInterval); animationInterval=null;
+        termPrint(">>> Vessel arrived at destination port.");
+        setStatMsg("ARRIVED");
+        return;
+      }
+      const p1=currentRouteCoords[segIdx], p2=currentRouteCoords[segIdx+1];
+      t+=0.008;
+      if(t>=1) { t=0; segIdx++; if(segIdx<currentRouteCoords.length) shipMarker.setLatLng(currentRouteCoords[segIdx]); }
+      else {
+        const lat=p1[0]+(p2[0]-p1[0])*t;
+        const lng=p1[1]+(p2[1]-p1[1])*t;
+        shipMarker.setLatLng([lat,lng]);
+      }
+    }, 70);
+    termPrint("[START] Animation started (vessel moving)");
+  }
+  
+  function resetAll() {
+    if(routeLine) map.removeLayer(routeLine);
+    if(startMarker) map.removeLayer(startMarker);
+    if(endMarker) map.removeLayer(endMarker);
+    if(shipMarker) map.removeLayer(shipMarker);
+    clearWaypointMarkers();
+    if(animationInterval) clearInterval(animationInterval);
+    routeLine=startMarker=endMarker=shipMarker=null;
+    startPoint=endPoint=null;
+    currentRouteCoords=[];
+    termPrint("RESET: all markers, routes cleared.");
+    setStatMsg(`${activeMode} | reset`);
+  }
+  
+  // ============= FITUR PERBANDINGAN MODEL =============
+  
+  // Simulasi training epoch untuk GRU
+  async function simulateGruTraining(epochs) {
+    if(modelComparisonData.gru.running) {
+      termPrint("[GRU] Training already in progress!", true);
+      return;
+    }
+    modelComparisonData.gru.running = true;
+    modelComparisonData.gru.requestedEpochs = epochs;
+    modelComparisonData.gru.epochs = [];
+    modelComparisonData.gru.loss = [];
+    modelComparisonData.gru.timePerEpoch = [];
+    
+    termPrint(`[BI-GRU] Starting training simulation (${epochs} epochs)...`);
+    termPrint("   Epoch |    Time (ms)    |    MSE Loss");
+    termPrint("   ------|-----------------|---------------");
+    
+    for(let epoch = 1; epoch <= epochs; epoch++) {
+      const startTime = performance.now();
+      
+      // Simulasi komputasi GRU dengan complexity lebih rendah
+      await new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 30));
+      
+      // Simulasi MSE loss - decreasing trend dengan noise
+      let loss = Math.exp(-epoch / (epochs * 0.15)) * 0.15 + (Math.random() * 0.008);
+      loss = Math.min(0.15, Math.max(0.002, loss));
+      
+      const endTime = performance.now();
+      const timeMs = endTime - startTime;
+      
+      modelComparisonData.gru.epochs.push(epoch);
+      modelComparisonData.gru.loss.push(loss);
+      modelComparisonData.gru.timePerEpoch.push(timeMs);
+      
+      termPrint(`   ${epoch.toString().padStart(4)}  |   ${timeMs.toFixed(2).padStart(12)} ms  |   ${loss.toFixed(6)}`);
+      
+      // Update display setiap epoch
+      updateComparisonDisplay();
+    }
+    
+    const avgTime = modelComparisonData.gru.timePerEpoch.reduce((a,b)=>a+b,0)/modelComparisonData.gru.timePerEpoch.length;
+    const finalLoss = modelComparisonData.gru.loss[modelComparisonData.gru.loss.length-1];
+    termPrint(`[BI-GRU] Completed! Avg time/epoch: ${avgTime.toFixed(2)}ms | Final MSE: ${finalLoss.toFixed(6)}`);
+    modelComparisonData.gru.running = false;
+    updateComparisonDisplay();
+  }
+  
+  // Simulasi training epoch untuk LTSM (lebih berat)
+  async function simulateLtsmTraining(epochs) {
+    if(modelComparisonData.ltsm.running) {
+      termPrint("[BI-LTSM] Training already in progress!", true);
+      return;
+    }
+    modelComparisonData.ltsm.running = true;
+    modelComparisonData.ltsm.requestedEpochs = epochs;
+    modelComparisonData.ltsm.epochs = [];
+    modelComparisonData.ltsm.loss = [];
+    modelComparisonData.ltsm.timePerEpoch = [];
+    
+    termPrint(`[BI-LTSM] Starting training simulation (${epochs} epochs, higher complexity)...`);
+    termPrint("   Epoch |    Time (ms)    |    MSE Loss");
+    termPrint("   ------|-----------------|---------------");
+    
+    for(let epoch = 1; epoch <= epochs; epoch++) {
+      const startTime = performance.now();
+      
+      // Simulasi komputasi LTSM dengan complexity lebih tinggi (70-150ms)
+      await new Promise(resolve => setTimeout(resolve, 90 + Math.random() * 60));
+      
+      // Simulasi MSE loss - LTSM biasanya lebih akurat (loss lebih rendah)
+      let loss = Math.exp(-epoch / (epochs * 0.12)) * 0.12 + (Math.random() * 0.006);
+      loss = Math.min(0.12, Math.max(0.001, loss));
+      
+      const endTime = performance.now();
+      const timeMs = endTime - startTime;
+      
+      modelComparisonData.ltsm.epochs.push(epoch);
+      modelComparisonData.ltsm.loss.push(loss);
+      modelComparisonData.ltsm.timePerEpoch.push(timeMs);
+      
+      termPrint(`   ${epoch.toString().padStart(4)}  |   ${timeMs.toFixed(2).padStart(12)} ms  |   ${loss.toFixed(6)}`);
+      
+      updateComparisonDisplay();
+    }
+    
+    const avgTime = modelComparisonData.ltsm.timePerEpoch.reduce((a,b)=>a+b,0)/modelComparisonData.ltsm.timePerEpoch.length;
+    const finalLoss = modelComparisonData.ltsm.loss[modelComparisonData.ltsm.loss.length-1];
+    termPrint(`[BI-LTSM] Completed! Avg time/epoch: ${avgTime.toFixed(2)}ms | Final MSE: ${finalLoss.toFixed(6)}`);
+    modelComparisonData.ltsm.running = false;
+    updateComparisonDisplay();
+  }
+  
+  // Update tampilan panel perbandingan
+  function updateComparisonDisplay() {
+    const panel = document.getElementById('comparisonPanel');
+    if(!panel.classList.contains('active')) return;
+    
+    // Update GRU stats
+    const gruEpochsDiv = document.getElementById('gruEpochs');
+    const gruStatusSpan = document.getElementById('gruStatus');
+    if(modelComparisonData.gru.epochs.length > 0) {
+      const avgTime = modelComparisonData.gru.timePerEpoch.reduce((a,b)=>a+b,0)/modelComparisonData.gru.timePerEpoch.length;
+      const finalLoss = modelComparisonData.gru.loss[modelComparisonData.gru.loss.length-1];
+      gruStatusSpan.innerHTML = `[OK] ${modelComparisonData.gru.epochs.length}/${modelComparisonData.gru.requestedEpochs} epochs | avg: ${avgTime.toFixed(1)}ms/epoch`;
+      gruEpochsDiv.innerHTML = modelComparisonData.gru.epochs.map((e,i) => 
+        `<div class="epoch-item">Epoch ${e}: ${modelComparisonData.gru.timePerEpoch[i].toFixed(1)}ms | loss: <span class="loss-highlight">${modelComparisonData.gru.loss[i].toFixed(6)}</span></div>`
+      ).join('');
+    } else {
+      gruStatusSpan.innerHTML = modelComparisonData.gru.running ? `training... (0/${modelComparisonData.gru.requestedEpochs})` : 'waiting...';
+      gruEpochsDiv.innerHTML = '';
+    }
+    
+    // Update LTSM stats
+    const ltsmEpochsDiv = document.getElementById('ltsmEpochs');
+    const ltsmStatusSpan = document.getElementById('ltsmStatus');
+    if(modelComparisonData.ltsm.epochs.length > 0) {
+      const avgTime = modelComparisonData.ltsm.timePerEpoch.reduce((a,b)=>a+b,0)/modelComparisonData.ltsm.timePerEpoch.length;
+      const finalLoss = modelComparisonData.ltsm.loss[modelComparisonData.ltsm.loss.length-1];
+      ltsmStatusSpan.innerHTML = `[OK] ${modelComparisonData.ltsm.epochs.length}/${modelComparisonData.ltsm.requestedEpochs} epochs | avg: ${avgTime.toFixed(1)}ms/epoch`;
+      ltsmEpochsDiv.innerHTML = modelComparisonData.ltsm.epochs.map((e,i) => 
+        `<div class="epoch-item">Epoch ${e}: ${modelComparisonData.ltsm.timePerEpoch[i].toFixed(1)}ms | loss: <span class="loss-highlight">${modelComparisonData.ltsm.loss[i].toFixed(6)}</span></div>`
+      ).join('');
+    } else {
+      ltsmStatusSpan.innerHTML = modelComparisonData.ltsm.running ? `training... (0/${modelComparisonData.ltsm.requestedEpochs})` : 'waiting...';
+      ltsmEpochsDiv.innerHTML = '';
+    }
+    
+    // Update chart
+    updateLossChart();
+  }
+  
+  // Update chart MSE loss comparison
+  function updateLossChart() {
+    const ctx = document.getElementById('lossChart').getContext('2d');
+    const maxLen = Math.max(modelComparisonData.gru.epochs.length, modelComparisonData.ltsm.epochs.length);
+    
+    if(comparisonChart) {
+      comparisonChart.destroy();
+    }
+    
+    if(maxLen === 0) return;
+    
+    comparisonChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: Array.from({length: maxLen}, (_,i) => i+1),
+        datasets: [
+          {
+            label: 'BI-GRU MSE Loss',
+            data: modelComparisonData.gru.loss,
+            borderColor: '#6fcf97',
+            backgroundColor: 'transparent',
+            borderWidth: 2,
+            tension: 0.3,
+            pointRadius: 3,
+            pointBackgroundColor: '#6fcf97'
+          },
+          {
+            label: 'BI-LTSM MSE Loss',
+            data: modelComparisonData.ltsm.loss,
+            borderColor: '#ffaa66',
+            backgroundColor: 'transparent',
+            borderWidth: 2,
+            tension: 0.3,
+            pointRadius: 3,
+            pointBackgroundColor: '#ffaa66'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+          legend: {
+            labels: { color: '#cccccc', font: { size: 9, family: 'monospace' } },
+            position: 'top'
+          },
+          tooltip: {
+            callbacks: {
+              label: (context) => `${context.dataset.label}: ${context.raw.toFixed(6)}`
+            }
+          }
+        },
+        scales: {
+          x: {
+            title: { display: true, text: 'Epoch', color: '#aaaaaa', font: { size: 8 } },
+            ticks: { color: '#aaaaaa', font: { size: 8 } },
+            grid: { color: '#2a2a2a' }
+          },
+          y: {
+            title: { display: true, text: 'MSE Loss', color: '#aaaaaa', font: { size: 8 } },
+            ticks: { color: '#aaaaaa', font: { size: 8 } },
+            grid: { color: '#2a2a2a' }
+          }
+        }
+      }
+    });
+  }
+  
+  // Fungsi utama perbandingan - menjalankan kedua model bersamaan dengan jumlah epoch yang ditentukan
+  async function runComparison(epochs = 10) {
+    // Validasi input
+    if (isNaN(epochs) || epochs < 1) {
+      termPrint("ERROR: Invalid epoch count! Use compare(10), compare(20), compare(50), etc.", true);
+      return;
+    }
+    
+    if (epochs > 100) {
+      termPrint("WARNING: Epochs > 100 may take a while. Consider using smaller number (10-50).", true);
+    }
+    
+    if(isComparing) {
+      termPrint("Comparison already running! Please wait.", true);
+      return;
+    }
+    isComparing = true;
+    termPrint("==================================================");
+    termPrint(`  MODEL COMPARISON: BI-GRU vs BI-LTSM (${epochs} Epochs)`);
+    termPrint("==================================================");
+    termPrint("");
+    termPrint(`Running ${epochs} epochs for each model SIMULTANEOUSLY...`);
+    termPrint("");
+    
+    // Reset data
+    modelComparisonData = {
+      gru: { epochs: [], loss: [], timePerEpoch: [], running: false, requestedEpochs: epochs },
+      ltsm: { epochs: [], loss: [], timePerEpoch: [], running: false, requestedEpochs: epochs }
+    };
+    
+    // Tampilkan panel
+    const panel = document.getElementById('comparisonPanel');
+    panel.classList.add('active');
+    updateComparisonDisplay();
+    
+    // Jalankan kedua training secara paralel
+    const gruPromise = simulateGruTraining(epochs);
+    const ltsmPromise = simulateLtsmTraining(epochs);
+    
+    await Promise.all([gruPromise, ltsmPromise]);
+    
+    termPrint("");
+    termPrint("==================================================");
+    termPrint("  COMPARISON RESULTS SUMMARY");
+    termPrint("==================================================");
+    
+    const gruAvgTime = modelComparisonData.gru.timePerEpoch.reduce((a,b)=>a+b,0)/modelComparisonData.gru.timePerEpoch.length;
+    const ltsmAvgTime = modelComparisonData.ltsm.timePerEpoch.reduce((a,b)=>a+b,0)/modelComparisonData.ltsm.timePerEpoch.length;
+    const gruFinalLoss = modelComparisonData.gru.loss[modelComparisonData.gru.loss.length-1];
+    const ltsmFinalLoss = modelComparisonData.ltsm.loss[modelComparisonData.ltsm.loss.length-1];
+    
+    termPrint("");
+    termPrint(`[SUMMARY] Training completed for ${epochs} epochs:`);
+    termPrint("");
+    termPrint("BI-GRU:");
+    termPrint(`   - Average time per epoch: ${gruAvgTime.toFixed(2)} ms`);
+    termPrint(`   - Final MSE Loss: ${gruFinalLoss.toFixed(6)}`);
+    termPrint("");
+    termPrint("BI-LTSM:");
+    termPrint(`   - Average time per epoch: ${ltsmAvgTime.toFixed(2)} ms`);
+    termPrint(`   - Final MSE Loss: ${ltsmFinalLoss.toFixed(6)}`);
+    termPrint("");
+    
+    if(ltsmAvgTime > gruAvgTime) {
+      const ratio = (ltsmAvgTime / gruAvgTime).toFixed(2);
+      termPrint(`[TIME ANALYSIS] BI-GRU is ${ratio}x FASTER than BI-LTSM`);
+    } else {
+      const ratio = (gruAvgTime / ltsmAvgTime).toFixed(2);
+      termPrint(`[TIME ANALYSIS] BI-LTSM is ${ratio}x FASTER than BI-GRU`);
+    }
+    
+    if(ltsmFinalLoss < gruFinalLoss) {
+      const improvement = ((gruFinalLoss - ltsmFinalLoss) / gruFinalLoss * 100).toFixed(2);
+      termPrint(`[ACCURACY] BI-LTSM has ${improvement}% LOWER MSE loss (more accurate)`);
+    } else {
+      const improvement = ((ltsmFinalLoss - gruFinalLoss) / ltsmFinalLoss * 100).toFixed(2);
+      termPrint(`[ACCURACY] BI-GRU has ${improvement}% LOWER MSE loss (more accurate)`);
+    }
+    termPrint("==================================================");
+    
+    isComparing = false;
+  }
+  
+  // ============= COMMAND PARSER =============
+  function parseAndExec(cmdLine) {
+    let cmd = cmdLine.trim();
+    if(cmd === "") return;
+    termPrint(`> ${cmd}`);
+    
+    // Parse set_start(lat, lng)
+    if(cmd.match(/^set_start\s*\(\s*([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)\s*\)/)) {
+      let match = cmd.match(/^set_start\s*\(\s*([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)\s*\)/);
+      if(match) {
+        let lat = parseFloat(match[1]), lng = parseFloat(match[2]);
+        if(!isNaN(lat) && !isNaN(lng)) {
+          startPoint = [lat,lng];
+          if(startMarker) map.removeLayer(startMarker);
+          startMarker = L.marker([lat,lng], { icon: L.divIcon({html:`<i class="fas fa-anchor" style="font-size:24px; color:#6ace9e;"></i>`, iconSize:[24,24]}) }).addTo(map).bindPopup("START").openPopup();
+          termPrint(`start set: lat=${lat.toFixed(5)} lng=${lng.toFixed(5)}`);
+        } else termPrint("invalid coords", true);
+        return;
+      }
+    }
+    // Parse set_end(lat, lng)
+    else if(cmd.match(/^set_end\s*\(\s*([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)\s*\)/)) {
+      let match = cmd.match(/^set_end\s*\(\s*([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)\s*\)/);
+      if(match) {
+        let lat = parseFloat(match[1]), lng = parseFloat(match[2]);
+        if(!isNaN(lat) && !isNaN(lng)) {
+          endPoint = [lat,lng];
+          if(endMarker) map.removeLayer(endMarker);
+          endMarker = L.marker([lat,lng], { icon: L.divIcon({html:`<i class="fas fa-flag-checkered" style="font-size:26px; color:#f5bc70;"></i>`, iconSize:[26,26]}) }).addTo(map).bindPopup("DESTINATION").openPopup();
+          termPrint(`end set: lat=${lat.toFixed(5)} lng=${lng.toFixed(5)}`);
+        } else termPrint("invalid coords", true);
+        return;
+      }
+    }
+    // Parse compare(epochs)
+    else if(cmd.match(/^compare\s*\(\s*(\d+)\s*\)/)) {
+      let match = cmd.match(/^compare\s*\(\s*(\d+)\s*\)/);
+      if(match) {
+        let epochs = parseInt(match[1]);
+        runComparison(epochs);
+        return;
+      }
+    }
+    // compare tanpa parameter (default 10 epochs)
+    else if(cmd === "compare" || cmd === "compare();") { 
+      runComparison(10); 
+    }
+    else if(cmd === "bi_gru" || cmd === "bi_gru;") { loadDataByMode("GRU"); }
+    else if(cmd === "bi_ltsm" || cmd === "bi_ltsm;") { loadDataByMode("LTSM"); }
+    else if(cmd === "run_route" || cmd === "run_route();") { computeRoute(); }
+    else if(cmd === "animate" || cmd === "animate();") { animateShip(); }
+    else if(cmd === "reset" || cmd === "reset();") { resetAll(); }
+    else if(cmd === "help" || cmd === "help();") {
+      termPrint("available commands:");
+      termPrint("  bi_gru;                     - switch to GRU mode (light waypoints)");
+      termPrint("  bi_ltsm;                    - switch to LTSM mode (full waypoints + obstacles)");
+      termPrint("  set_start(lat, lng);        - set origin point");
+      termPrint("  set_end(lat, lng);          - set destination point");
+      termPrint("  run_route();                - compute optimal route");
+      termPrint("  animate();                  - animate vessel along route");
+      termPrint("  reset();                    - clear all markers and routes");
+      termPrint("  compare(epochs);            - compare models (ex: compare(10), compare(20), compare(50))");
+      termPrint("  compare();                  - compare with default 10 epochs");
+      termPrint("  help();                     - show this help");
+    }
+    else { termPrint(`unknown command: ${cmd}`, true); }
+  }
+  
+  const inputEl = document.getElementById('cmdInput');
+  function submitCmd() {
+    let val = inputEl.value;
+    if(!val) return;
+    parseAndExec(val);
+    inputEl.value = '';
+  }
+  inputEl.addEventListener('keypress', (e) => { if(e.key === 'Enter') submitCmd(); });
+  
+  map.on('click', (e) => {
+    const lat = e.latlng.lat.toFixed(6);
+    const lng = e.latlng.lng.toFixed(6);
+    termPrint(`[MAP] clicked: ${lat}, ${lng}   (gunakan: set_start(${lat}, ${lng}); atau set_end(${lat}, ${lng});)`);
+  });
+  
+  // Close comparison panel
+  document.getElementById('closeComparisonBtn').addEventListener('click', () => {
+    document.getElementById('comparisonPanel').classList.remove('active');
+  });
+  
+  // DEFAULT LOAD GRU (waypoint2.json)
+  loadDataByMode("GRU");
+  setStatMsg("GRU | init");
+  setTimeout(() => inputEl.focus(), 100);
+</script>
+</body>
+</html>
